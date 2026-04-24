@@ -102,9 +102,16 @@ const DEFAULT_WELCOME_CAPTION =
 const DEFAULT_BOT_DESCRIPTION =
   "Лучшие предложения займов в одном месте. Нажми кнопку Start, чтобы увидеть актуальный список.";
 
-const settings = {
+const settings: {
+  welcomeCaption: string;
+  botDescription: string;
+  autoBackupHour: number | null;
+  lastAutoBackupDate: string | null;
+} = {
   welcomeCaption: DEFAULT_WELCOME_CAPTION,
   botDescription: DEFAULT_BOT_DESCRIPTION,
+  autoBackupHour: null,
+  lastAutoBackupDate: null,
 };
 
 async function loadSetting(key: string): Promise<string | null> {
@@ -209,6 +216,12 @@ async function loadStateFromDb(): Promise<void> {
     if (welcome) settings.welcomeCaption = welcome;
     const desc = await loadSetting("botDescription");
     if (desc) settings.botDescription = desc;
+    const autoHour = await loadSetting("autoBackupHour");
+    if (autoHour !== null) {
+      const n = Number(autoHour);
+      settings.autoBackupHour = Number.isInteger(n) && n >= 0 && n <= 23 ? n : null;
+    }
+    settings.lastAutoBackupDate = await loadSetting("lastAutoBackupDate");
 
     logger.info(
       { links: linkList.length, users: knownUsers.size },
@@ -846,23 +859,90 @@ bot.command("cancel", async (ctx) => {
   await ctx.reply("✅ Действие отменено.");
 });
 
+async function sendBackupToOwner(caption: string): Promise<void> {
+  // Flush WAL into the main database file so the backup is consistent.
+  sqliteConnection.pragma("wal_checkpoint(TRUNCATE)");
+  const dbPath = resolveDbPath();
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  await bot.telegram.sendDocument(
+    OWNER_ID,
+    Input.fromLocalFile(dbPath, `bot-backup-${stamp}.db`),
+    { caption },
+  );
+  logger.info({ dbPath }, "Sent database backup to owner");
+}
+
 bot.command("backup", async (ctx) => {
   if (!isOwner(ctx)) return;
   try {
-    // Flush WAL into the main database file so the backup is consistent.
-    sqliteConnection.pragma("wal_checkpoint(TRUNCATE)");
-    const dbPath = resolveDbPath();
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    await ctx.replyWithDocument(
-      Input.fromLocalFile(dbPath, `bot-backup-${stamp}.db`),
-      { caption: "💾 Резервная копия базы данных" },
-    );
-    logger.info({ dbPath }, "Sent database backup to owner");
+    await sendBackupToOwner("💾 Резервная копия базы данных");
   } catch (err) {
     logger.error({ err }, "Failed to send database backup");
     await ctx.reply("❌ Не удалось создать резервную копию базы данных.");
   }
 });
+
+bot.command("autobackup", async (ctx) => {
+  if (!isOwner(ctx)) return;
+  const arg = ctx.message.text.split(/\s+/)[1]?.toLowerCase();
+
+  if (!arg) {
+    const status =
+      settings.autoBackupHour === null
+        ? "🔕 Авто-резервирование выключено."
+        : `🟢 Авто-резервирование включено: каждый день в ${String(settings.autoBackupHour).padStart(2, "0")}:00 UTC.`;
+    await ctx.reply(
+      `${status}\n\n` +
+        `Использование:\n` +
+        `• /autobackup <0-23> — установить час (UTC)\n` +
+        `• /autobackup off — отключить`,
+    );
+    return;
+  }
+
+  if (arg === "off" || arg === "disable" || arg === "выкл") {
+    settings.autoBackupHour = null;
+    await persistSetting("autoBackupHour", "");
+    await ctx.reply("🔕 Авто-резервирование отключено.");
+    return;
+  }
+
+  const hour = Number(arg);
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+    await ctx.reply("⚠️ Укажите час от 0 до 23, либо `off`.");
+    return;
+  }
+  settings.autoBackupHour = hour;
+  // Reset the "already sent today" marker so today's run can fire if its hour hasn't passed yet.
+  settings.lastAutoBackupDate = null;
+  await persistSetting("autoBackupHour", String(hour));
+  await persistSetting("lastAutoBackupDate", "");
+  await ctx.reply(
+    `🟢 Авто-резервирование включено: каждый день в ${String(hour).padStart(2, "0")}:00 UTC.`,
+  );
+});
+
+let autoBackupRunning = false;
+
+async function runDueAutoBackup(): Promise<void> {
+  if (autoBackupRunning) return;
+  if (settings.autoBackupHour === null) return;
+  const now = new Date();
+  if (now.getUTCHours() !== settings.autoBackupHour) return;
+  const today = now.toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
+  if (settings.lastAutoBackupDate === today) return;
+
+  autoBackupRunning = true;
+  try {
+    await sendBackupToOwner(`💾 Авто-резервная копия (${today} UTC)`);
+    settings.lastAutoBackupDate = today;
+    await persistSetting("lastAutoBackupDate", today);
+  } catch (err) {
+    logger.error({ err }, "Auto-backup failed");
+  } finally {
+    autoBackupRunning = false;
+  }
+}
 
 const RESTORE_TABLES = [
   "links",
@@ -888,6 +968,8 @@ function clearInMemoryState(): void {
   stats.totalMutes = 0;
   settings.welcomeCaption = DEFAULT_WELCOME_CAPTION;
   settings.botDescription = DEFAULT_BOT_DESCRIPTION;
+  settings.autoBackupHour = null;
+  settings.lastAutoBackupDate = null;
 }
 
 bot.command("restore", async (ctx) => {
@@ -2249,10 +2331,12 @@ async function runDueBroadcasts(): Promise<void> {
 function startScheduler(): void {
   setInterval(() => {
     void runDueBroadcasts();
+    void runDueAutoBackup();
   }, 30_000);
   // Also run once shortly after startup to flush anything overdue
   setTimeout(() => {
     void runDueBroadcasts();
+    void runDueAutoBackup();
   }, 5_000);
   logger.info("Broadcast scheduler started (poll: 30s)");
 }

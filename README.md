@@ -77,6 +77,9 @@ Owner-only commands:
 - `/backup` — DM yourself a copy of `bot.db`
 - `/restore` — reply to a previously sent backup `.db` file with this command
   to overwrite the live database with that backup
+- `/autobackup` — show, set, or disable a daily automatic backup
+  - `/autobackup 3` schedules a backup every day at 03:00 UTC
+  - `/autobackup off` disables it
 - `/ban`, `/kick`, `/mute`, `/unmute`, `/warn`, `/warns` — group moderation
 
 ### Admin menu
@@ -101,6 +104,10 @@ All bot state lives in a single file: `./data/bot.db`.
 
 - **Easiest**: send `/backup` to your bot in Telegram — it DMs you the current
   database file as a downloadable attachment.
+- **Automatic**: send `/autobackup <hour>` (e.g. `/autobackup 3`) and the bot
+  will DM you `bot.db` once a day at that UTC hour. `/autobackup off` disables
+  it. The bot remembers the last backup date so you'll never get duplicates on
+  the same day, even after a restart.
 - **Restore from Telegram**: find the backup `.db` file in your chat with the
   bot, reply to it, and send `/restore`. The bot validates the file, swaps
   every table's contents inside one transaction, and reloads its in-memory
