@@ -64,11 +64,18 @@ user ID hard-coded in `artifacts/api-server/src/bot.ts` as `OWNER_ID`
 
 ## Bot commands
 
-- **Public** (anyone): `/start`, `/help`, `/myid`, `/restart`, `/contact`
-- **Owner-only**: `/admin`, `/menu`, `/addlink`, `/removelink`, `/stats`,
-  `/cancel`
-- **Group moderation** (group admins): `/ban`, `/kick`, `/mute`, `/unmute`,
-  `/warn`, `/warns`
+The bot is **locked down to the owner only**. Every incoming message, command,
+and button press from anyone whose Telegram ID does not match `OWNER_ID` is
+silently ignored — the bot appears unresponsive to non-owners. Outgoing
+broadcasts and the click-tracking redirect (`/r/:linkId`) are unaffected.
+
+Owner-only commands:
+
+- `/start`, `/help`, `/myid`, `/restart`, `/contact`
+- `/admin`, `/menu` — open the inline admin menu
+- `/addlink`, `/removelink`, `/stats`, `/cancel`
+- `/backup` — DM yourself a copy of `bot.db`
+- `/ban`, `/kick`, `/mute`, `/unmute`, `/warn`, `/warns` — group moderation
 
 ### Admin menu
 
@@ -88,9 +95,13 @@ the menu.
 
 ## Backing up your data
 
-All bot state lives in a single file: `./data/bot.db`. Copy it to back up the
-bot. Delete the `data/` folder and re-run `pnpm --filter @workspace/db run push`
-to reset.
+All bot state lives in a single file: `./data/bot.db`.
+
+- **Easiest**: send `/backup` to your bot in Telegram — it DMs you the current
+  database file as a downloadable attachment.
+- **Manual**: copy `./data/bot.db` from disk.
+- **Reset**: delete the `data/` folder and re-run
+  `pnpm --filter @workspace/db run push`.
 
 ## Deployment
 

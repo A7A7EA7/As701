@@ -2,7 +2,7 @@ import { Telegraf, Context, Markup, Input } from "telegraf";
 import { message } from "telegraf/filters";
 import path from "path";
 import { logger } from "./lib/logger";
-import { db, linksTable, statsTable, knownUsersTable, warningsTable, scheduledBroadcastsTable, settingsTable, recurringBroadcastsTable } from "@workspace/db";
+import { db, linksTable, statsTable, knownUsersTable, warningsTable, scheduledBroadcastsTable, settingsTable, recurringBroadcastsTable, sqliteConnection, resolveDbPath } from "@workspace/db";
 import { eq, sql, and, lte, asc } from "drizzle-orm";
 
 const WELCOME_IMAGE = path.join(process.cwd(), "assets", "welcome.png");
@@ -75,6 +75,22 @@ const knownUsers = new Set<number>();
 function isOwner(ctx: Context): boolean {
   return ctx.from?.id === OWNER_ID;
 }
+
+// Global lockdown: only the bot owner can interact with the bot.
+// Any update from a non-owner is silently ignored. Outgoing broadcasts and
+// the click-tracking redirect are unaffected because they don't go through
+// this middleware.
+bot.use(async (ctx, next) => {
+  if (!ctx.from) return;
+  if (ctx.from.id !== OWNER_ID) {
+    logger.debug(
+      { fromId: ctx.from.id, updateType: ctx.updateType },
+      "Ignored update from non-owner",
+    );
+    return;
+  }
+  return next();
+});
 
 const DEFAULT_WELCOME_CAPTION =
   "👋 *Добро пожаловать!*\n\n" +
@@ -825,6 +841,24 @@ bot.command("cancel", async (ctx) => {
   if (!isOwner(ctx)) return;
   setOwnerMode(ctx.from!.id, { mode: "idle" });
   await ctx.reply("✅ Действие отменено.");
+});
+
+bot.command("backup", async (ctx) => {
+  if (!isOwner(ctx)) return;
+  try {
+    // Flush WAL into the main database file so the backup is consistent.
+    sqliteConnection.pragma("wal_checkpoint(TRUNCATE)");
+    const dbPath = resolveDbPath();
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    await ctx.replyWithDocument(
+      Input.fromLocalFile(dbPath, `bot-backup-${stamp}.db`),
+      { caption: "💾 Резервная копия базы данных" },
+    );
+    logger.info({ dbPath }, "Sent database backup to owner");
+  } catch (err) {
+    logger.error({ err }, "Failed to send database backup");
+    await ctx.reply("❌ Не удалось создать резервную копию базы данных.");
+  }
 });
 
 async function ownerGate(ctx: Context): Promise<boolean> {

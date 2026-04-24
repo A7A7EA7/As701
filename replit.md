@@ -32,9 +32,11 @@ This workspace hosts a Telegraf-based Telegram bot (cloned from https://github.c
 
 ### Bot specifics (`artifacts/api-server/src/bot.ts`)
 
-- Owner-only commands locked to Telegram ID `7900265965`: `/admin`, `/menu`, `/addlink`, `/removelink`, `/stats`, `/cancel`. Public commands: `/start`, `/help`, `/myid`, `/restart`, `/contact`.
+- Global lockdown via top-level `bot.use(...)` middleware: every update from a non-`OWNER_ID` user is silently dropped before any handler runs. The bot is effectively private — only the owner sees responses.
+- Owner Telegram ID is `OWNER_ID = 7900265965` (constant near the top of `bot.ts`).
+- Owner-only commands: `/start`, `/help`, `/myid`, `/restart`, `/contact`, `/admin`, `/menu`, `/addlink`, `/removelink`, `/stats`, `/cancel`, `/backup`, plus group moderation `/ban`, `/kick`, `/mute`, `/unmute`, `/warn`, `/warns`.
 - `/admin` and `/menu` open an inline keyboard menu (Russian labels) for stats, broadcasts, links (add/rename/remove/reset clicks), users, warnings, and settings.
-- Inline keyboard on `/start` includes 🔄 Restart and ✉️ Contact buttons. Contact reveals support email `s7s704s7@outlook.com`.
+- `/backup` runs `wal_checkpoint(TRUNCATE)` then sends the SQLite file via `replyWithDocument` using `Input.fromLocalFile(resolveDbPath())`.
 - All persisted state lives in the SQLite file (`./data/bot.db`): links, warnings, stats, known_users, scheduled_broadcasts, recurring_broadcasts, settings.
 
 ### Required secrets
