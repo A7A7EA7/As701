@@ -1,0 +1,35 @@
+# Fly.io deployment config.
+# Usage:
+#   fly launch --no-deploy --copy-config   # creates the app from this file
+#   fly volumes create bot_data --size 1   # 1 GB persistent volume
+#   fly secrets set TELEGRAM_BOT_TOKEN=...
+#   fly deploy
+
+app = "as7-bot"
+primary_region = "fra"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "8080"
+  DATABASE_URL = "/data/bot.db"
+
+[[mounts]]
+  source = "bot_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "get"
+    path = "/api/healthz"

@@ -41,6 +41,10 @@ This workspace hosts a Telegraf-based Telegram bot (cloned from https://github.c
 - `/autobackup` controls a daily auto-backup. Hour (0–23, UTC) is persisted in the `settings` table under key `autoBackupHour`; the date of the last successful auto-backup is persisted under `lastAutoBackupDate` (`YYYY-MM-DD`). `runDueAutoBackup()` is called from the same 30s scheduler tick as broadcasts: when the current UTC hour matches `autoBackupHour` and `lastAutoBackupDate !== today`, it calls `sendBackupToOwner` and updates the marker. An `autoBackupRunning` flag prevents overlap.
 - All persisted state lives in the SQLite file (`./data/bot.db`): links, warnings, stats, known_users, scheduled_broadcasts, recurring_broadcasts, settings.
 
+### Deployment from GitHub
+
+The repo includes `Dockerfile`, `.dockerignore`, `render.yaml` (Render Blueprint) and `fly.toml`. Image is multi-stage Node 22 Bookworm slim → builds the api-server bundle → copies the full workspace into the runtime stage so `drizzle-kit push` can apply the schema on first boot. Persistent SQLite file lives under `/data` (set via `ENV DATABASE_URL=/data/bot.db`); every deployment target docs in README mounts a 1 GB volume there. Bot uses long polling so no public URL or webhook is required.
+
 ### Required secrets
 
 - `TELEGRAM_BOT_TOKEN` — the bot token from BotFather.

@@ -1,0 +1,20 @@
+# Render Blueprint — one-click deploy from your GitHub fork.
+# Open https://render.com/deploy and point it at your fork; Render reads this file.
+services:
+  - type: web
+    name: as7-bot
+    runtime: docker
+    plan: starter
+    autoDeploy: true
+    healthCheckPath: /api/healthz
+    disk:
+      name: bot-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        value: /data/bot.db
+      - key: NODE_ENV
+        value: production

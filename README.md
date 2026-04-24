@@ -118,10 +118,58 @@ All bot state lives in a single file: `./data/bot.db`.
 
 ## Deployment
 
-This repo is set up for Replit Autoscale deployment out of the box (see
-`.replit`). For other platforms you'll need:
+The repo ships with a production-ready `Dockerfile`, a `render.yaml` blueprint,
+and a `fly.toml`, so you can deploy it to almost any host straight from your
+GitHub fork. **Always attach a persistent volume for `/data`** — that's where
+`bot.db` lives, and without it your bot loses every link, user, and stat on
+every redeploy.
 
-- A long-running process for `pnpm --filter @workspace/api-server run start`
-  (after `pnpm --filter @workspace/api-server run build`).
-- Persistent disk storage for the `./data` folder so the SQLite file survives
-  restarts/redeploys.
+### Render (easiest, free tier works)
+
+1. Fork this repo on GitHub.
+2. Go to <https://dashboard.render.com/blueprints> → **New Blueprint** → pick
+   your fork. Render reads `render.yaml` automatically.
+3. When prompted, paste your `TELEGRAM_BOT_TOKEN`. Render provisions a 1 GB
+   persistent disk mounted at `/data` and sets `DATABASE_URL=/data/bot.db`.
+4. Click **Apply** — first build takes 3–5 minutes. After that, every push to
+   your fork auto-deploys.
+
+### Railway
+
+1. Fork the repo, then on Railway: **New Project → Deploy from GitHub Repo**.
+   Railway detects the `Dockerfile` automatically.
+2. In the service's **Variables** tab, add `TELEGRAM_BOT_TOKEN`.
+3. In **Settings → Volumes**, attach a volume mounted at `/data` (1 GB is
+   plenty).
+4. Deploy.
+
+### Fly.io
+
+```bash
+fly launch --no-deploy --copy-config       # uses the bundled fly.toml
+fly volumes create bot_data --size 1       # persistent SQLite storage
+fly secrets set TELEGRAM_BOT_TOKEN=...     # your token
+fly deploy
+```
+
+### Any VPS or other Docker host
+
+```bash
+docker build -t as7-bot .
+docker run -d --name as7-bot \
+  --restart unless-stopped \
+  -e TELEGRAM_BOT_TOKEN=123:abc \
+  -v as7_data:/data \
+  -p 8080:8080 \
+  as7-bot
+```
+
+The bot uses **long polling**, so you do **not** need a public HTTPS URL or a
+webhook for it to work. The `/api/r/:linkId` click-tracking redirect *does*
+benefit from a public URL, but the bot itself is fully functional on a private
+server with only outbound internet access.
+
+### Replit
+
+Already configured via `.replit` — just click **Run** in the Replit workspace
+or use **Deployments → Autoscale**.

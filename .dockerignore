@@ -1,0 +1,32 @@
+**/node_modules
+**/dist
+**/.turbo
+**/.cache
+**/*.tsbuildinfo
+**/.next
+**/.expo
+**/.expo-shared
+
+.git
+.gitignore
+.github
+.idea
+.vscode
+.cursor
+.local
+.replit
+replit.nix
+attached_assets
+
+# Local SQLite data — never bake into the image.
+data
+*.db
+*.db-wal
+*.db-shm
+
+# Logs and OS junk
+npm-debug.log
+yarn-error.log
+pnpm-debug.log
+.DS_Store
+Thumbs.db
