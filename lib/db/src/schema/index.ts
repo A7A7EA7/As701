@@ -1,14 +1,15 @@
-import { pgTable, text, integer, bigint, primaryKey, serial, timestamp, boolean } from "drizzle-orm/pg-core";
+import { sqliteTable, text, integer, primaryKey } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
 
-export const linksTable = pgTable("links", {
-  id: serial("id").primaryKey(),
+export const linksTable = sqliteTable("links", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
   position: integer("position").notNull(),
   title: text("title").notNull(),
   url: text("url").notNull(),
   clicks: integer("clicks").notNull().default(0),
 });
 
-export const statsTable = pgTable("stats", {
+export const statsTable = sqliteTable("stats", {
   id: integer("id").primaryKey().default(1),
   totalStarts: integer("total_starts").notNull().default(0),
   totalLinkOpens: integer("total_link_opens").notNull().default(0),
@@ -18,48 +19,52 @@ export const statsTable = pgTable("stats", {
   totalMutes: integer("total_mutes").notNull().default(0),
 });
 
-export const knownUsersTable = pgTable("known_users", {
-  telegramId: bigint("telegram_id", { mode: "number" }).primaryKey(),
+export const knownUsersTable = sqliteTable("known_users", {
+  telegramId: integer("telegram_id", { mode: "number" }).primaryKey(),
 });
 
-export const warningsTable = pgTable(
+export const warningsTable = sqliteTable(
   "warnings",
   {
-    chatId: bigint("chat_id", { mode: "number" }).notNull(),
-    userId: bigint("user_id", { mode: "number" }).notNull(),
+    chatId: integer("chat_id", { mode: "number" }).notNull(),
+    userId: integer("user_id", { mode: "number" }).notNull(),
     count: integer("count").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.chatId, t.userId] })],
 );
 
-export const scheduledBroadcastsTable = pgTable("scheduled_broadcasts", {
-  id: serial("id").primaryKey(),
+export const scheduledBroadcastsTable = sqliteTable("scheduled_broadcasts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
   message: text("message").notNull(),
-  scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  scheduledAt: integer("scheduled_at", { mode: "timestamp_ms" }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
   status: text("status").notNull().default("pending"),
   delivered: integer("delivered").notNull().default(0),
   failed: integer("failed").notNull().default(0),
-  sentAt: timestamp("sent_at", { withTimezone: true }),
+  sentAt: integer("sent_at", { mode: "timestamp_ms" }),
 });
 
-export const settingsTable = pgTable("settings", {
+export const settingsTable = sqliteTable("settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
 });
 
-export const recurringBroadcastsTable = pgTable("recurring_broadcasts", {
-  id: serial("id").primaryKey(),
+export const recurringBroadcastsTable = sqliteTable("recurring_broadcasts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
   message: text("message").notNull(),
   kind: text("kind").notNull(),
   hour: integer("hour").notNull(),
   minute: integer("minute").notNull(),
   dayOfWeek: integer("day_of_week"),
-  active: boolean("active").notNull().default(true),
-  nextFireAt: timestamp("next_fire_at", { withTimezone: true }).notNull(),
-  lastFiredAt: timestamp("last_fired_at", { withTimezone: true }),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  nextFireAt: integer("next_fire_at", { mode: "timestamp_ms" }).notNull(),
+  lastFiredAt: integer("last_fired_at", { mode: "timestamp_ms" }),
   totalSent: integer("total_sent").notNull().default(0),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
 });
 
 export type LinkRow = typeof linksTable.$inferSelect;

@@ -1,16 +1,37 @@
-import { drizzle } from "drizzle-orm/node-postgres";
-import pg from "pg";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import Database from "better-sqlite3";
+import { existsSync, mkdirSync } from "node:fs";
+import { dirname, isAbsolute, resolve } from "node:path";
 import * as schema from "./schema";
 
-const { Pool } = pg;
-
-if (!process.env.DATABASE_URL) {
-  throw new Error(
-    "DATABASE_URL must be set. Did you forget to provision a database?",
-  );
+function findWorkspaceRoot(start: string): string {
+  let dir = start;
+  while (true) {
+    if (existsSync(resolve(dir, "pnpm-workspace.yaml"))) return dir;
+    const parent = dirname(dir);
+    if (parent === dir) return start;
+    dir = parent;
+  }
 }
 
-export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-export const db = drizzle(pool, { schema });
+export function resolveDbPath(): string {
+  const raw = process.env.DATABASE_URL?.trim();
+  // Ignore Postgres-style URLs from previous setups; fall back to the local file.
+  if (raw && !/^postgres(ql)?:\/\//i.test(raw)) {
+    return isAbsolute(raw) ? raw : resolve(process.cwd(), raw);
+  }
+  const root = findWorkspaceRoot(process.cwd());
+  return resolve(root, "data", "bot.db");
+}
+
+const dbPath = resolveDbPath();
+mkdirSync(dirname(dbPath), { recursive: true });
+
+const sqlite = new Database(dbPath);
+sqlite.pragma("journal_mode = WAL");
+sqlite.pragma("foreign_keys = ON");
+
+export const db = drizzle(sqlite, { schema });
+export const sqliteConnection = sqlite;
 
 export * from "./schema";
