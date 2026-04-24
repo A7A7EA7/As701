@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: admin
+    description: Admin dashboard operations (password protected)
 paths:
   /healthz:
     get:
@@ -24,7 +26,226 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /admin/login:
+    post:
+      operationId: adminLogin
+      tags: [admin]
+      summary: Verify admin password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password:
+                  type: string
+      responses:
+        "200":
+          description: Password accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+        "401":
+          description: Invalid password
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/links:
+    get:
+      operationId: getAdminLinks
+      tags: [admin]
+      summary: List all loan offer links with click counts
+      security:
+        - adminPassword: []
+      responses:
+        "200":
+          description: List of links
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [links]
+                properties:
+                  links:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminLink"
+    post:
+      operationId: createAdminLink
+      tags: [admin]
+      summary: Add a new loan offer link
+      security:
+        - adminPassword: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, url]
+              properties:
+                title:
+                  type: string
+                url:
+                  type: string
+      responses:
+        "201":
+          description: Link created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [link]
+                properties:
+                  link:
+                    $ref: "#/components/schemas/AdminLink"
+
+  /admin/links/{index}:
+    put:
+      operationId: updateAdminLink
+      tags: [admin]
+      summary: Update a link by index
+      security:
+        - adminPassword: []
+      parameters:
+        - name: index
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                url:
+                  type: string
+      responses:
+        "200":
+          description: Link updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [link]
+                properties:
+                  link:
+                    $ref: "#/components/schemas/AdminLink"
+    delete:
+      operationId: deleteAdminLink
+      tags: [admin]
+      summary: Remove a link by index
+      security:
+        - adminPassword: []
+      parameters:
+        - name: index
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Link removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [link]
+                properties:
+                  link:
+                    $ref: "#/components/schemas/AdminLink"
+
+  /admin/links/reset-clicks:
+    post:
+      operationId: resetAdminLinkClicks
+      tags: [admin]
+      summary: Reset click counters
+      description: Resets the click counter for one link if `index` is provided, otherwise resets all link counters.
+      security:
+        - adminPassword: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                index:
+                  type: integer
+                  nullable: true
+      responses:
+        "200":
+          description: Counters reset
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+
+  /admin/stats:
+    get:
+      operationId: getAdminStats
+      tags: [admin]
+      summary: Get bot statistics
+      security:
+        - adminPassword: []
+      responses:
+        "200":
+          description: Bot stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminStats"
+
+  /admin/broadcast:
+    post:
+      operationId: sendAdminBroadcast
+      tags: [admin]
+      summary: Send a broadcast message to all known bot users
+      security:
+        - adminPassword: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  description: Markdown-formatted message to broadcast
+      responses:
+        "200":
+          description: Broadcast result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BroadcastResult"
+
 components:
+  securitySchemes:
+    adminPassword:
+      type: apiKey
+      in: header
+      name: x-admin-password
   schemas:
     HealthStatus:
       type: object
@@ -33,4 +254,83 @@ components:
           type: string
       required:
         - status
-
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    AdminLink:
+      type: object
+      required: [index, title, url, clicks]
+      properties:
+        index:
+          type: integer
+        title:
+          type: string
+        url:
+          type: string
+        clicks:
+          type: integer
+    TopOffer:
+      type: object
+      required: [index, title, clicks]
+      properties:
+        index:
+          type: integer
+        title:
+          type: string
+        clicks:
+          type: integer
+    AdminStats:
+      type: object
+      required:
+        - uniqueUsers
+        - totalStarts
+        - totalLinkOpens
+        - totalLinks
+        - totalClicks
+        - totalWarnings
+        - totalBans
+        - totalKicks
+        - totalMutes
+        - activeWarningPoints
+        - usersWithWarnings
+        - topOffers
+      properties:
+        uniqueUsers:
+          type: integer
+        totalStarts:
+          type: integer
+        totalLinkOpens:
+          type: integer
+        totalLinks:
+          type: integer
+        totalClicks:
+          type: integer
+        totalWarnings:
+          type: integer
+        totalBans:
+          type: integer
+        totalKicks:
+          type: integer
+        totalMutes:
+          type: integer
+        activeWarningPoints:
+          type: integer
+        usersWithWarnings:
+          type: integer
+        topOffers:
+          type: array
+          items:
+            $ref: "#/components/schemas/TopOffer"
+    BroadcastResult:
+      type: object
+      required: [attempted, delivered, failed]
+      properties:
+        attempted:
+          type: integer
+        delivered:
+          type: integer
+        failed:
+          type: integer

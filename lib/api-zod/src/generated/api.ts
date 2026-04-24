@@ -14,3 +14,122 @@ import * as zod from "zod";
 export const HealthCheckResponse = zod.object({
   status: zod.string(),
 });
+
+/**
+ * @summary Verify admin password
+ */
+export const AdminLoginBody = zod.object({
+  password: zod.string(),
+});
+
+export const AdminLoginResponse = zod.object({
+  ok: zod.boolean(),
+});
+
+/**
+ * @summary List all loan offer links with click counts
+ */
+export const GetAdminLinksResponse = zod.object({
+  links: zod.array(
+    zod.object({
+      index: zod.number(),
+      title: zod.string(),
+      url: zod.string(),
+      clicks: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary Add a new loan offer link
+ */
+export const CreateAdminLinkBody = zod.object({
+  title: zod.string(),
+  url: zod.string(),
+});
+
+/**
+ * @summary Update a link by index
+ */
+export const UpdateAdminLinkParams = zod.object({
+  index: zod.coerce.number(),
+});
+
+export const UpdateAdminLinkBody = zod.object({
+  title: zod.string().optional(),
+  url: zod.string().optional(),
+});
+
+export const UpdateAdminLinkResponse = zod.object({
+  link: zod.object({
+    index: zod.number(),
+    title: zod.string(),
+    url: zod.string(),
+    clicks: zod.number(),
+  }),
+});
+
+/**
+ * @summary Remove a link by index
+ */
+export const DeleteAdminLinkParams = zod.object({
+  index: zod.coerce.number(),
+});
+
+export const DeleteAdminLinkResponse = zod.object({
+  link: zod.object({
+    index: zod.number(),
+    title: zod.string(),
+    url: zod.string(),
+    clicks: zod.number(),
+  }),
+});
+
+/**
+ * Resets the click counter for one link if `index` is provided, otherwise resets all link counters.
+ * @summary Reset click counters
+ */
+export const ResetAdminLinkClicksBody = zod.object({
+  index: zod.number().nullish(),
+});
+
+export const ResetAdminLinkClicksResponse = zod.object({
+  ok: zod.boolean(),
+});
+
+/**
+ * @summary Get bot statistics
+ */
+export const GetAdminStatsResponse = zod.object({
+  uniqueUsers: zod.number(),
+  totalStarts: zod.number(),
+  totalLinkOpens: zod.number(),
+  totalLinks: zod.number(),
+  totalClicks: zod.number(),
+  totalWarnings: zod.number(),
+  totalBans: zod.number(),
+  totalKicks: zod.number(),
+  totalMutes: zod.number(),
+  activeWarningPoints: zod.number(),
+  usersWithWarnings: zod.number(),
+  topOffers: zod.array(
+    zod.object({
+      index: zod.number(),
+      title: zod.string(),
+      clicks: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary Send a broadcast message to all known bot users
+ */
+export const SendAdminBroadcastBody = zod.object({
+  text: zod.string().describe("Markdown-formatted message to broadcast"),
+});
+
+export const SendAdminBroadcastResponse = zod.object({
+  attempted: zod.number(),
+  delivered: zod.number(),
+  failed: zod.number(),
+});
