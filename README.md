@@ -75,6 +75,8 @@ Owner-only commands:
 - `/admin`, `/menu` — open the inline admin menu
 - `/addlink`, `/removelink`, `/stats`, `/cancel`
 - `/backup` — DM yourself a copy of `bot.db`
+- `/restore` — reply to a previously sent backup `.db` file with this command
+  to overwrite the live database with that backup
 - `/ban`, `/kick`, `/mute`, `/unmute`, `/warn`, `/warns` — group moderation
 
 ### Admin menu
@@ -99,6 +101,10 @@ All bot state lives in a single file: `./data/bot.db`.
 
 - **Easiest**: send `/backup` to your bot in Telegram — it DMs you the current
   database file as a downloadable attachment.
+- **Restore from Telegram**: find the backup `.db` file in your chat with the
+  bot, reply to it, and send `/restore`. The bot validates the file, swaps
+  every table's contents inside one transaction, and reloads its in-memory
+  state — no restart needed.
 - **Manual**: copy `./data/bot.db` from disk.
 - **Reset**: delete the `data/` folder and re-run
   `pnpm --filter @workspace/db run push`.

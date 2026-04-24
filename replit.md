@@ -37,6 +37,7 @@ This workspace hosts a Telegraf-based Telegram bot (cloned from https://github.c
 - Owner-only commands: `/start`, `/help`, `/myid`, `/restart`, `/contact`, `/admin`, `/menu`, `/addlink`, `/removelink`, `/stats`, `/cancel`, `/backup`, plus group moderation `/ban`, `/kick`, `/mute`, `/unmute`, `/warn`, `/warns`.
 - `/admin` and `/menu` open an inline keyboard menu (Russian labels) for stats, broadcasts, links (add/rename/remove/reset clicks), users, warnings, and settings.
 - `/backup` runs `wal_checkpoint(TRUNCATE)` then sends the SQLite file via `replyWithDocument` using `Input.fromLocalFile(resolveDbPath())`.
+- `/restore` (must reply to a `.db` document, max 50 MB): downloads the file via `ctx.telegram.getFileLink` to a temp dir, opens it read-only with `better-sqlite3` to validate the expected tables (`links`, `stats`, `known_users`, `warnings`, `scheduled_broadcasts`, `settings`, `recurring_broadcasts`), then `ATTACH DATABASE … AS src` on the live `sqliteConnection`, runs `DELETE` + `INSERT … SELECT * FROM src.<table>` inside one transaction for each table, `DETACH`, then calls `clearInMemoryState()` + `loadStateFromDb()` to refresh caches without a process restart.
 - All persisted state lives in the SQLite file (`./data/bot.db`): links, warnings, stats, known_users, scheduled_broadcasts, recurring_broadcasts, settings.
 
 ### Required secrets

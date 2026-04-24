@@ -1,6 +1,9 @@
 import { Telegraf, Context, Markup, Input } from "telegraf";
 import { message } from "telegraf/filters";
 import path from "path";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import Database from "better-sqlite3";
 import { logger } from "./lib/logger";
 import { db, linksTable, statsTable, knownUsersTable, warningsTable, scheduledBroadcastsTable, settingsTable, recurringBroadcastsTable, sqliteConnection, resolveDbPath } from "@workspace/db";
 import { eq, sql, and, lte, asc } from "drizzle-orm";
@@ -858,6 +861,133 @@ bot.command("backup", async (ctx) => {
   } catch (err) {
     logger.error({ err }, "Failed to send database backup");
     await ctx.reply("❌ Не удалось создать резервную копию базы данных.");
+  }
+});
+
+const RESTORE_TABLES = [
+  "links",
+  "stats",
+  "known_users",
+  "warnings",
+  "scheduled_broadcasts",
+  "settings",
+  "recurring_broadcasts",
+] as const;
+
+const MAX_RESTORE_BYTES = 50 * 1024 * 1024; // 50 MB
+
+function clearInMemoryState(): void {
+  linkList.length = 0;
+  knownUsers.clear();
+  warnings.clear();
+  stats.totalStarts = 0;
+  stats.totalLinkOpens = 0;
+  stats.totalWarnings = 0;
+  stats.totalBans = 0;
+  stats.totalKicks = 0;
+  stats.totalMutes = 0;
+  settings.welcomeCaption = DEFAULT_WELCOME_CAPTION;
+  settings.botDescription = DEFAULT_BOT_DESCRIPTION;
+}
+
+bot.command("restore", async (ctx) => {
+  if (!isOwner(ctx)) return;
+
+  const replied = ctx.message?.reply_to_message;
+  const doc =
+    replied && "document" in replied ? replied.document : undefined;
+  if (!doc) {
+    await ctx.reply(
+      "⚠️ Чтобы восстановить базу, ответьте командой /restore на сообщение с файлом резервной копии (.db).",
+    );
+    return;
+  }
+  if (!doc.file_name?.toLowerCase().endsWith(".db")) {
+    await ctx.reply("⚠️ Файл должен иметь расширение .db");
+    return;
+  }
+  if (doc.file_size && doc.file_size > MAX_RESTORE_BYTES) {
+    await ctx.reply(
+      `⚠️ Файл слишком большой (>${Math.round(MAX_RESTORE_BYTES / 1024 / 1024)} МБ).`,
+    );
+    return;
+  }
+
+  const tmpDir = mkdtempSync(path.join(tmpdir(), "bot-restore-"));
+  const tmpPath = path.join(tmpDir, "restore.db");
+
+  try {
+    await ctx.reply("⏳ Скачиваю резервную копию…");
+
+    const link = await ctx.telegram.getFileLink(doc.file_id);
+    const res = await fetch(link.toString());
+    if (!res.ok) throw new Error(`download failed: HTTP ${res.status}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    writeFileSync(tmpPath, buf);
+
+    // Validate the file is a real SQLite DB with the expected tables.
+    const probe = new Database(tmpPath, { readonly: true });
+    try {
+      const tables = probe
+        .prepare(
+          `SELECT name FROM sqlite_master WHERE type='table' AND name IN (${RESTORE_TABLES.map(() => "?").join(",")})`,
+        )
+        .all(...RESTORE_TABLES)
+        .map((r) => (r as { name: string }).name);
+      const missing = RESTORE_TABLES.filter((t) => !tables.includes(t));
+      if (missing.length) {
+        throw new Error(`missing tables: ${missing.join(", ")}`);
+      }
+    } finally {
+      probe.close();
+    }
+
+    await ctx.reply("⏳ Применяю резервную копию…");
+
+    // Atomically swap data: ATTACH the uploaded file, replace every table's
+    // contents inside one transaction, DETACH. The live connection stays open.
+    sqliteConnection.exec(`ATTACH DATABASE '${tmpPath.replace(/'/g, "''")}' AS src`);
+    try {
+      const swap = sqliteConnection.transaction(() => {
+        for (const t of RESTORE_TABLES) {
+          sqliteConnection.exec(`DELETE FROM "${t}"`);
+          sqliteConnection.exec(`INSERT INTO "${t}" SELECT * FROM src."${t}"`);
+        }
+      });
+      swap();
+    } finally {
+      sqliteConnection.exec("DETACH DATABASE src");
+    }
+
+    // Refresh in-memory caches from the newly restored data.
+    clearInMemoryState();
+    await loadStateFromDb();
+
+    await ctx.reply(
+      `✅ База восстановлена.\n\n` +
+        `🔗 Ссылок: ${linkList.length}\n` +
+        `👥 Известных пользователей: ${knownUsers.size}\n` +
+        `📊 Запусков: ${stats.totalStarts}`,
+    );
+    logger.info(
+      {
+        links: linkList.length,
+        users: knownUsers.size,
+        sourceFile: doc.file_name,
+      },
+      "Database restored from backup",
+    );
+  } catch (err) {
+    logger.error({ err }, "Failed to restore database");
+    await ctx.reply(
+      `❌ Не удалось восстановить базу: ${err instanceof Error ? err.message : "неизвестная ошибка"}`,
+    );
+  } finally {
+    try {
+      rmSync(tmpDir, { recursive: true, force: true });
+    } catch {
+      // ignore cleanup errors
+    }
   }
 });
 
